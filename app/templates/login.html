@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{ '首次啟用設定' if needs_setup else '管理員登入' }} — AWS SES / SMTP 管理平台</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body class="auth-body" data-needs-setup="{{ 'true' if needs_setup else 'false' }}">
+  <div class="auth-card">
+    <div class="auth-brand">
+      <span class="brand-badge">AWS SES</span>
+      <h1>SMTP 帳號管理與發信測試工具</h1>
+    </div>
+
+    {% if needs_setup %}
+    <div class="auth-intro">
+      <h2>首次啟用：建立管理員帳號</h2>
+      <p class="muted small">
+        系統檢測到目前尚未設定管理員。請建立您的專屬登入帳號與密碼（密碼將以 PBKDF2-SHA256 加密雜湊儲存於本地資料庫，不會寫入程式碼中）。
+      </p>
+    </div>
+
+    <form id="setup-form" class="auth-form">
+      <div class="form-group">
+        <label for="setup-username">管理員帳號 <span class="req">*</span></label>
+        <input type="text" id="setup-username" value="admin" minlength="2" maxlength="64" required autofocus />
+      </div>
+      <div class="form-group">
+        <label for="setup-password">設定登入密碼（至少 6 碼） <span class="req">*</span></label>
+        <input type="password" id="setup-password" minlength="6" maxlength="128" placeholder="請輸入至少 6 位字元密碼" required />
+      </div>
+      <div class="form-group">
+        <label for="setup-password-confirm">確認登入密碼 <span class="req">*</span></label>
+        <input type="password" id="setup-password-confirm" minlength="6" maxlength="128" placeholder="再次輸入密碼" required />
+      </div>
+      <div id="auth-error" class="status-banner fail hidden"></div>
+      <button id="btn-auth-submit" type="submit" class="btn btn-primary btn-lg">
+        建立管理員並登入系統
+      </button>
+    </form>
+
+    {% else %}
+    <div class="auth-intro">
+      <h2>管理員登入</h2>
+      <p class="muted small">請輸入管理員帳號與密碼以存取 SMTP 配置與發信測試功能。</p>
+    </div>
+
+    <form id="login-form" class="auth-form">
+      <div class="form-group">
+        <label for="login-username">帳號 <span class="req">*</span></label>
+        <input type="text" id="login-username" autocomplete="username" placeholder="請輸入管理員帳號" required autofocus />
+      </div>
+      <div class="form-group">
+        <label for="login-password">密碼 <span class="req">*</span></label>
+        <input type="password" id="login-password" autocomplete="current-password" placeholder="請輸入密碼" required />
+      </div>
+      <div id="auth-error" class="status-banner fail hidden"></div>
+      <button id="btn-auth-submit" type="submit" class="btn btn-primary btn-lg">
+        登入系統
+      </button>
+    </form>
+    {% endif %}
+  </div>
+
+  <script>
+    (() => {
+      const errBox = document.getElementById("auth-error");
+      const btn = document.getElementById("btn-auth-submit");
+      const setupForm = document.getElementById("setup-form");
+      const loginForm = document.getElementById("login-form");
+
+      function showError(msg) {
+        errBox.textContent = msg;
+        errBox.classList.remove("hidden");
+      }
+
+      if (setupForm) {
+        setupForm.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          errBox.classList.add("hidden");
+          const username = document.getElementById("setup-username").value.trim();
+          const password = document.getElementById("setup-password").value;
+          const confirmPwd = document.getElementById("setup-password-confirm").value;
+
+          if (password !== confirmPwd) {
+            showError("兩次輸入的密碼不一致，請重新確認");
+            return;
+          }
+
+          btn.disabled = true;
+          btn.textContent = "建立中...";
+          try {
+            const res = await fetch("/api/auth/setup", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ username, password }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+            window.location.href = "/accounts";
+          } catch (err) {
+            showError(err.message);
+            btn.disabled = false;
+            btn.textContent = "建立管理員並登入系統";
+          }
+        });
+      }
+
+      if (loginForm) {
+        loginForm.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          errBox.classList.add("hidden");
+          const username = document.getElementById("login-username").value.trim();
+          const password = document.getElementById("login-password").value;
+
+          btn.disabled = true;
+          btn.textContent = "驗證登入中...";
+          try {
+            const res = await fetch("/api/auth/login", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ username, password }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+            window.location.href = "/accounts";
+          } catch (err) {
+            showError(err.message);
+            btn.disabled = false;
+            btn.textContent = "登入系統";
+          }
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

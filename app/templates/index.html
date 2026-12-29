@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AWS SES / SMTP 測試與帳號管理平台</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body data-initial-tab="{{ initial_tab }}">
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-badge">AWS SES</span>
+        <div>
+          <h1>SMTP 帳號管理與發信測試工具</h1>
+          <p class="subtitle">管理多組 AWS SES / 自訂 SMTP 憑證、驗證連線握手與測試郵件發送</p>
+        </div>
+      </div>
+      <div class="topbar-right">
+        <nav class="nav-tabs" role="tablist">
+          <button class="nav-tab active" data-tab="accounts" type="button">
+            SMTP 帳號管理
+            <span id="nav-account-count" class="pill-count">0</span>
+          </button>
+          <button class="nav-tab" data-tab="send" type="button">
+            測試郵件發送
+          </button>
+          <button class="nav-tab" data-tab="logs" type="button">
+            發送歷史記錄
+          </button>
+        </nav>
+        <div class="user-bar">
+          <span class="user-badge" title="目前登入管理員">👤 {{ current_username }}</span>
+          <button id="btn-open-pwd-modal" class="top-action-btn" type="button">修改密碼</button>
+          <button id="btn-logout" class="top-action-btn logout" type="button">登出</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ==================== TAB 1: ACCOUNTS ==================== -->
+    <section id="tab-accounts" class="tab-panel active">
+      <div class="panel-header">
+        <div>
+          <h2>SMTP 帳號配置管理</h2>
+          <p class="muted">集中管理不同 AWS 區域 (Region)、環境或不同 IAM SMTP 憑證的發信帳號。</p>
+        </div>
+        <button id="btn-new-account" class="btn btn-primary" type="button">
+          + 新增 SMTP 帳號
+        </button>
+      </div>
+
+      <div id="accounts-empty" class="empty-state hidden">
+        <div class="empty-icon">✉️</div>
+        <h3>尚未建立任何 SMTP 帳號</h3>
+        <p>點擊上方「新增 SMTP 帳號」，快速選擇 AWS SES 區域並填入 IAM SMTP 憑證即可開始測試。</p>
+        <button id="btn-empty-new-account" class="btn btn-primary" type="button">+ 立即新增第一個帳號</button>
+      </div>
+
+      <div id="accounts-grid" class="accounts-grid"></div>
+    </section>
+
+    <!-- ==================== TAB 2: SEND TEST EMAIL ==================== -->
+    <section id="tab-send" class="tab-panel">
+      <div class="panel-header">
+        <div>
+          <h2>測試郵件發送</h2>
+          <p class="muted">選擇已儲存的 SMTP 帳號發送測試信，並即時檢視 AWS SES Message ID、耗時與底層 SMTP 協定日誌。</p>
+        </div>
+        <div class="template-actions">
+          <span class="muted small">快速套用範本：</span>
+          <button id="btn-tpl-html" class="btn btn-outline btn-sm" type="button">AWS 診斷 HTML 範本</button>
+          <button id="btn-tpl-text" class="btn btn-outline btn-sm" type="button">純文字範本</button>
+        </div>
+      </div>
+
+      <div class="send-layout">
+        <!-- Left: Compose Form -->
+        <form id="send-form" class="card form-card">
+          <div class="form-row two-cols">
+            <div class="form-group">
+              <label for="send-account-id">選擇發信 SMTP 帳號 <span class="req">*</span></label>
+              <select id="send-account-id" name="account_id" required>
+                <option value="">-- 請先新增或選擇 SMTP 帳號 --</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="send-content-mode">郵件內容格式</label>
+              <select id="send-content-mode" name="content_mode">
+                <option value="html">HTML 富文本 (自動附帶純文字備援)</option>
+                <option value="text">純文字 (Plain Text)</option>
+                <option value="multipart">自訂雙格式 (HTML + Plain Text)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-row two-cols">
+            <div class="form-group">
+              <label for="send-from-email">寄件者信箱 (From Email) <span class="req">*</span></label>
+              <input type="email" id="send-from-email" name="from_email" placeholder="verified-sender@yourdomain.com" required />
+              <small class="hint">預設帶入帳號設定，可臨時修改以測試同帳號下其他已驗證網域/信箱</small>
+            </div>
+            <div class="form-group">
+              <label for="send-from-name">寄件者顯示名稱 (From Name)</label>
+              <input type="text" id="send-from-name" name="from_name" placeholder="例如：AWS SES 測試系統" />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="send-to">收件者信箱 (To) <span class="req">*</span></label>
+            <input type="text" id="send-to" name="to_addrs" placeholder="recipient@example.com (多個信箱請用逗號分隔)" required />
+            <small class="hint">注意：若 AWS SES 處於沙盒模式 (Sandbox)，收件者信箱也必須在 SES 完成驗證。</small>
+          </div>
+
+          <details class="advanced-box">
+            <summary>進階選項（Cc / Bcc / Reply-To / AWS SES 專用標頭）</summary>
+            <div class="advanced-inner">
+              <div class="form-row three-cols">
+                <div class="form-group">
+                  <label for="send-cc">副本 (Cc)</label>
+                  <input type="text" id="send-cc" name="cc_addrs" placeholder="cc@example.com" />
+                </div>
+                <div class="form-group">
+                  <label for="send-bcc">密件副本 (Bcc)</label>
+                  <input type="text" id="send-bcc" name="bcc_addrs" placeholder="bcc@example.com" />
+                </div>
+                <div class="form-group">
+                  <label for="send-reply-to">回覆信箱 (Reply-To)</label>
+                  <input type="email" id="send-reply-to" name="reply_to" placeholder="reply@example.com" />
+                </div>
+              </div>
+              <div class="form-row two-cols">
+                <div class="form-group">
+                  <label for="send-config-set">X-SES-CONFIGURATION-SET</label>
+                  <input type="text" id="send-config-set" name="config_set" placeholder="選填：SES Configuration Set 名稱" />
+                </div>
+                <div class="form-group">
+                  <label for="send-message-tags">X-SES-MESSAGE-TAGS</label>
+                  <input type="text" id="send-message-tags" name="message_tags" placeholder="例如：env=staging,type=test" />
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <div class="form-group">
+            <label for="send-subject">郵件主旨 (Subject) <span class="req">*</span></label>
+            <input type="text" id="send-subject" name="subject" required />
+          </div>
+
+          <div id="group-body-html" class="form-group">
+            <div class="label-with-action">
+              <label for="send-body-html">HTML 內容</label>
+              <button id="btn-toggle-preview" class="btn-link" type="button">預覽 HTML 效果</button>
+            </div>
+            <textarea id="send-body-html" name="body_html" rows="9"></textarea>
+            <iframe id="html-preview-frame" class="html-preview hidden" title="HTML 郵件預覽"></iframe>
+          </div>
+
+          <div id="group-body-text" class="form-group hidden">
+            <label for="send-body-text">純文字內容 (Plain Text)</label>
+            <textarea id="send-body-text" name="body_text" rows="6"></textarea>
+          </div>
+
+          <div class="form-group">
+            <label for="send-files">附件檔案 (選填，可多選)</label>
+            <input type="file" id="send-files" name="files" multiple />
+          </div>
+
+          <div class="form-actions">
+            <button id="btn-send-submit" class="btn btn-primary btn-lg" type="submit">
+              立即發送測試郵件
+            </button>
+          </div>
+        </form>
+
+        <!-- Right: Live Result & Debug Log -->
+        <div class="card result-card">
+          <div class="result-header">
+            <h3>發送結果與 SMTP 握手日誌</h3>
+            <button id="btn-copy-log" class="btn btn-outline btn-sm" type="button">複製日誌</button>
+          </div>
+
+          <div id="send-result-placeholder" class="result-placeholder">
+            <p>填寫左側表單並點擊「立即發送測試郵件」，此處將顯示：</p>
+            <ul>
+              <li>AWS SES 回傳的 Message ID 與發送耗時</li>
+              <li>常見 AWS SES 錯誤（如 535 憑證錯誤、554 Sandbox 未驗證）自動診斷建議</li>
+              <li>完整 SMTP 協定互動紀錄（自動遮罩密碼敏感資訊）</li>
+            </ul>
+          </div>
+
+          <div id="send-result-box" class="hidden">
+            <div id="send-status-banner" class="status-banner"></div>
+            <div id="send-meta-grid" class="meta-grid"></div>
+            <div id="send-diagnosis-box" class="diagnosis-box hidden"></div>
+            <div class="terminal-wrap">
+              <div class="terminal-title">SMTP Protocol Debug Transcript</div>
+              <pre id="send-smtp-log" class="terminal-log"></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: LOGS ==================== -->
+    <section id="tab-logs" class="tab-panel">
+      <div class="panel-header">
+        <div>
+          <h2>發送歷史記錄</h2>
+          <p class="muted">保留最近的測試發信結果、SES Message ID 與錯誤紀錄，方便比對不同帳號設定。</p>
+        </div>
+        <div class="header-btns">
+          <button id="btn-refresh-logs" class="btn btn-outline" type="button">重新整理</button>
+          <button id="btn-clear-logs" class="btn btn-danger-outline" type="button">清空記錄</button>
+        </div>
+      </div>
+
+      <div class="card table-card">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>時間</th>
+              <th>狀態</th>
+              <th>SMTP 帳號</th>
+              <th>寄件者 &rarr; 收件者</th>
+              <th>主旨</th>
+              <th>耗時 / SES Message ID</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="logs-tbody">
+            <tr><td colspan="7" class="center muted">載入中...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== MODAL: ADD / EDIT ACCOUNT ==================== -->
+  <div id="account-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modal-title">新增 SMTP 帳號</h3>
+        <button id="btn-close-modal" class="icon-close" type="button" aria-label="關閉">&times;</button>
+      </div>
+      <form id="account-form" class="modal-body">
+        <input type="hidden" id="acc-id" />
+
+        <div class="form-row two-cols">
+          <div class="form-group">
+            <label for="acc-name">帳號別名 / 識別名稱 <span class="req">*</span></label>
+            <input type="text" id="acc-name" placeholder="例如：AWS 東京正式環境 / 美東測試機" required />
+          </div>
+          <div class="form-group">
+            <label for="acc-region">AWS SES 區域快速帶入</label>
+            <select id="acc-region">
+              <option value="">-- 自訂 SMTP 主機 --</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row three-cols-host">
+          <div class="form-group">
+            <label for="acc-host">SMTP 主機 (Host) <span class="req">*</span></label>
+            <input type="text" id="acc-host" placeholder="email-smtp.ap-northeast-1.amazonaws.com" required />
+          </div>
+          <div class="form-group">
+            <label for="acc-encryption">加密方式 <span class="req">*</span></label>
+            <select id="acc-encryption">
+              <option value="STARTTLS">STARTTLS (Port 587 / 2587 推薦)</option>
+              <option value="SSL/TLS">SSL/TLS Wrapper (Port 465 / 2465)</option>
+              <option value="NONE">無加密 NONE (僅限本地測試)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="acc-port">連接埠 (Port) <span class="req">*</span></label>
+            <input type="number" id="acc-port" value="587" min="1" max="65535" required />
+          </div>
+        </div>
+
+        <div class="port-presets">
+          <span class="muted small">AWS SES 常用埠號快速切換：</span>
+          <button type="button" class="chip-btn" data-port="587" data-enc="STARTTLS">587 (STARTTLS)</button>
+          <button type="button" class="chip-btn" data-port="2587" data-enc="STARTTLS">2587 (STARTTLS)</button>
+          <button type="button" class="chip-btn" data-port="465" data-enc="SSL/TLS">465 (SSL/TLS)</button>
+          <button type="button" class="chip-btn" data-port="2465" data-enc="SSL/TLS">2465 (SSL/TLS)</button>
+        </div>
+
+        <div class="form-row two-cols">
+          <div class="form-group">
+            <label for="acc-username">SMTP 使用者名稱 (Username) <span class="req">*</span></label>
+            <input type="text" id="acc-username" placeholder="SES SMTP Username (例如 AKIA...)" autocomplete="off" required />
+          </div>
+          <div class="form-group">
+            <label for="acc-password">SMTP 密碼 (Password) <span id="pwd-req-mark" class="req">*</span></label>
+            <div class="pwd-input-wrap">
+              <input type="password" id="acc-password" placeholder="SES SMTP Password" autocomplete="new-password" />
+              <button type="button" id="btn-toggle-pwd" class="pwd-toggle">顯示</button>
+            </div>
+            <small id="pwd-edit-hint" class="hint hidden">編輯時若留空，將保留目前已儲存的密碼不變。</small>
+          </div>
+        </div>
+
+        <div class="form-row two-cols">
+          <div class="form-group">
+            <label for="acc-from-email">預設寄件者信箱 (Verified From Email) <span class="req">*</span></label>
+            <input type="email" id="acc-from-email" placeholder="no-reply@yourdomain.com" required />
+          </div>
+          <div class="form-group">
+            <label for="acc-from-name">預設寄件者名稱 (From Name)</label>
+            <input type="text" id="acc-from-name" placeholder="選填：顯示於收件端的名稱" />
+          </div>
+        </div>
+
+        <div class="form-row two-cols">
+          <div class="form-group">
+            <label for="acc-config-set">預設 SES Configuration Set (選填)</label>
+            <input type="text" id="acc-config-set" placeholder="選填：追蹤退信/開信的 Configuration Set" />
+          </div>
+          <div class="form-group">
+            <label for="acc-notes">備註說明</label>
+            <input type="text" id="acc-notes" placeholder="例如：Sandbox 模式 / 每日配額 50,000" />
+          </div>
+        </div>
+
+        <div id="modal-test-result" class="modal-test-result hidden"></div>
+
+        <div class="modal-footer">
+          <button type="button" id="btn-modal-test" class="btn btn-outline">
+            測試連線與認證
+          </button>
+          <div class="spacer"></div>
+          <button type="button" id="btn-modal-cancel" class="btn btn-ghost">取消</button>
+          <button type="submit" id="btn-modal-save" class="btn btn-primary">儲存帳號</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: LOG / CONNECTION INSPECTOR ==================== -->
+  <div id="inspect-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h3 id="inspect-title">SMTP 連線與發信詳情</h3>
+        <button id="btn-close-inspect" class="icon-close" type="button">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div id="inspect-banner" class="status-banner"></div>
+        <div id="inspect-diagnosis" class="diagnosis-box hidden"></div>
+        <div id="inspect-meta" class="meta-grid"></div>
+        <div class="terminal-wrap">
+          <div class="terminal-title">SMTP Protocol Debug Transcript</div>
+          <pre id="inspect-log" class="terminal-log"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL: CHANGE PASSWORD ==================== -->
+  <div id="password-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h3>修改管理員登入密碼</h3>
+        <button id="btn-close-pwd-modal" class="icon-close" type="button" aria-label="關閉">&times;</button>
+      </div>
+      <form id="change-pwd-form" class="modal-body">
+        <div class="form-group">
+          <label for="cur-login-pwd">目前密碼 <span class="req">*</span></label>
+          <input type="password" id="cur-login-pwd" autocomplete="current-password" required />
+        </div>
+        <div class="form-group">
+          <label for="new-login-pwd">新密碼（至少 6 碼） <span class="req">*</span></label>
+          <input type="password" id="new-login-pwd" minlength="6" maxlength="128" autocomplete="new-password" required />
+        </div>
+        <div class="form-group">
+          <label for="confirm-login-pwd">確認新密碼 <span class="req">*</span></label>
+          <input type="password" id="confirm-login-pwd" minlength="6" maxlength="128" autocomplete="new-password" required />
+        </div>
+        <div class="modal-footer">
+          <div class="spacer"></div>
+          <button type="button" id="btn-cancel-pwd-modal" class="btn btn-ghost">取消</button>
+          <button type="submit" id="btn-save-pwd" class="btn btn-primary">更新密碼</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast-container" class="toast-container"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,60 @@
+# ==========================================
+# 隱私與敏感資料 (SMTP 帳密資料庫、金鑰、環境變數)
+# ==========================================
+data/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*credentials*.csv
+*credentials*.json
+*secret*
+
+# ==========================================
+# 日誌與暫存檔案
+# ==========================================
+*.log
+logs/
+tmp/
+temp/
+
+# ==========================================
+# Python 編譯快取、測試與虛擬環境
+# ==========================================
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+.venv/
+venv/
+env/
+ENV/
+
+build/
+dist/
+*.egg-info/
+
+# ==========================================
+# 編輯器與作業系統檔案
+# ==========================================
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+Desktop.ini
